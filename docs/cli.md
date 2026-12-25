@@ -1,104 +1,58 @@
-# CLI reference
+# Command line
+<!-- agent-hint
+covers: the flags of the hivemind-admin-panel command, its run modes and exit codes
+source: hivemind_admin_panel/__main__.py, hivemind_admin_panel/__init__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: security.md, deployment.md
+-->
 
-> **Paths in this file** omit the `/api` prefix the panel mounts the API under.
-> A route written `/clients` is served at `http://<host>:8100/api/clients`.
-
-`hivemind-admin-panel` is the **single launcher** for a HiveMind deployment. By
-default, one process starts hivemind-core **in-process** *and* serves the
-admin UI. There is no separate `hivemind-core` command to run. Pass `--no-core`
-to serve the panel only.
-
-See [Getting started](getting-started.md) for a first run and [Running](running.md)
-for what each mode exposes.
+The package installs one command, `hivemind-admin-panel`. This page lists its flags and what each run mode does.
 
 ## Flags
 
-| Flag | Default | Meaning |
-|------|---------|---------|
-| `--host` | `127.0.0.1` | Bind address for the admin panel. |
-| `--port` | `8100` | Port for the admin panel. |
-| `--no-core` | off | Do not start an in-process hivemind-core; serve the panel only. |
-| `--reload` | off | Dev auto-reload (implies `--no-core`, see below). |
-| `--log-level` | `INFO` | Log level for the in-process hivemind-core (e.g. `DEBUG`, `INFO`, `ERROR`). |
-| `--version` | — | Print the version and exit. |
+| Flag | Default | Effect |
+| :--- | :--- | :--- |
+| `--host` | `127.0.0.1` | The address that the panel listens on |
+| `--port` | `8100` | The port that the panel listens on |
+| `--no-core` | off | Serve the panel only and do not start hivemind-core |
+| `--reload` | off | Reload on source changes, for development. It also turns on `--no-core` |
+| `--log-level` | `INFO` | The log level of the hivemind-core that the panel starts |
+| `--i-know-what-im-doing` | off | Permit a non-loopback `--host` while the credentials are `admin` / `admin` |
+| `--version` |  | Show the version and stop |
 
-## Common invocations
+`--host` and `--port` apply to the panel only. hivemind-core takes its own addresses from `network_protocol` in `server.json`.
 
-### hivemind-core + panel (default)
+## Run modes
+
+**In-process** is the default. The command starts hivemind-core and the panel in one process. hivemind-core runs on the main thread, so `Ctrl+C` stops both. The panel shows live connections, recent messages and service status.
+
+**Panel only** starts with `--no-core`. The panel reads and writes the configuration and the client database. It has no live view of connections. Use it to prepare clients, or to manage a hivemind-core that another process runs on the same host.
+
+**Diagnostics** starts by itself when hivemind-core cannot start or stops with an error. The panel stays up. `GET /api/startup-error` returns the error, and an admin also gets the traceback.
+
+## Refusals and exit codes
+
+| Condition | Result |
+| :--- | :--- |
+| `server.json` exists but is not valid JSON | The command prints `Refusing to start` with the parse error and stops. It does not change the file |
+| `--host` is not loopback and the credentials are `admin` / `admin` | The command prints `REFUSING TO START` and stops with exit code `2` |
+
+Loopback means `127.0.0.1`, `localhost`, `::1` or an empty value.
+
+## Examples
+
+Serve on the address of a private network after you set a password.
 
 ```bash
-hivemind-admin-panel
+hivemind-admin-panel --host 100.64.0.10
 ```
 
-Starts hivemind-core in-process and serves the panel on `http://127.0.0.1:8100`. This is
-the normal way to run a deployment.
-
-### Expose on the LAN
-
-```bash
-hivemind-admin-panel --host 0.0.0.0 --port 8100
-```
-
-Binds the panel on all interfaces so other machines on the network can reach it.
-The panel ships with default credentials (`admin`/`admin`). **Change them before
-binding to `0.0.0.0`**, and put a firewall or reverse proxy with TLS in front.
-Admin credentials live in `server.json` (see [Configuration](configuration.md)),
-not on the command line.
-
-### Panel only
+Manage clients without a running server.
 
 ```bash
 hivemind-admin-panel --no-core
 ```
 
-Serves the admin UI without starting a hivemind-core instance. Use this to manage on-disk state
-(clients, ACLs, config, personas) without a running service.
-
-This mode does **not** attach to a hivemind-core running elsewhere on the host.
-Live views come from objects the panel's own launcher injects in-process, so in
-`--no-core` there are none: `/connections` returns an empty list with a note,
-`/stats` reports no counts, `/topology` cannot say whether the core is online,
-and `/config/restart` returns an error. See [Running](running.md).
-
-### Development auto-reload
-
-```bash
-hivemind-admin-panel --no-core --reload
-```
-
-Enables uvicorn auto-reload while editing the panel. `--reload` runs uvicorn in a
-**child process**, which the in-process hivemind-core thread cannot survive. So `--reload`
-implies `--no-core`, and hivemind-core is never started in this mode.
-
-### Version
-
-```bash
-hivemind-admin-panel --version
-```
-
-## Configuration is not on the CLI
-
-The CLI flags only control the panel's own bind address and process mode. The
-hivemind-core's transports (websocket on `:5678`, etc.) and the admin credentials are
-configured in `~/.config/hivemind-core/server.json`, **not** via CLI flags. See
-[Configuration](configuration.md).
-
-## Stopping
-
-Press `Ctrl-C` (SIGINT) to shut down cleanly. In the default hivemind-core + panel mode the
-hivemind-core runs on the main thread and installs the SIGINT/SIGTERM handlers, so the signal
-is handled there and both hivemind-core and panel stop together.
-
-
-### What it looks like
-
-**Widescreen**
-
-![Anything the CLI does to clients is visible here too (widescreen)](img/clients.png)
-
-**Mobile**
-
-![Anything the CLI does to clients is visible here too (mobile)](img/clients-mobile.png)
-
 ---
-[← Running](running.md) · [Home](index.md) · [Configuration →](configuration.md)
+[← Prev](getting-started.md) · [Home](index.md) · [Next →](web-ui.md)
