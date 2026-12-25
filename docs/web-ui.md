@@ -27,14 +27,14 @@ This page says what each page of the web interface does. The panel serves the in
 | Encodings | Set the allowed encodings and ciphers |
 | Monitor | See live metrics, events, rejected connections and logs |
 | Topology | See hivemind-core and its clients and pair a satellite |
-| OVOS Servers | Register external persona, STT, TTS and translation servers |
+| OVOS Servers | Register external persona, STT, TTS, translation and other servers |
 | Operations | Back up and restore, manage certificates and the policy chain, and go back to a config snapshot |
 
-![The permissions page with its three lists](img/permissions.png)
+![The permissions page with the rules for messages, skills and intents and the client selector](img/permissions.png)
 
 ## Permissions
 
-hivemind-core admits a message type only when the allow list of the client has it. The panel also stores a skill deny list and an intent deny list per client, and these flags: admin, escalate, propagate and broadcast.
+hivemind-core admits a message type only when the allow list of the client has it. The page also sets a skill deny list and an intent deny list per client, and these flags: admin, escalate and propagate. The broadcast flag has no control on the page. Set it with `PUT /api/clients/{client_id}/acl`. The body needs `client_id` and `can_broadcast`.
 
 ### ACL templates
 
@@ -60,9 +60,9 @@ Test Chat opens a connection from the panel to hivemind-core with the key and pa
 
 ## Personas
 
-A persona is a JSON file in `~/.config/ovos_persona/`. It needs a `name` and a list of `handlers` (the key `solvers` also works). Persona chat and persona test need the `ovos-persona` package in the environment of the panel.
+A persona is a JSON file in `~/.config/ovos_persona/`. It needs a `name` and a list of `handlers` (the key `solvers` also works). Persona chat needs the `ovos-persona` package in the environment of the panel. **Test** checks the persona file and the installed handlers, and does not need that package.
 
-**Activate** sets `hivemind-persona-agent-plugin` as the agent backend and writes the path of the persona into its configuration. That plugin must be installed. The panel refuses to activate a persona with errors or with handlers that are not installed, unless you force it. Restart the process to apply the change.
+**Activate** sets `hivemind-persona-agent-plugin` as the agent backend and writes the path of the persona into its configuration. That plugin must be installed, see [Plugin modules](configuration.md#plugin-modules). The panel refuses to activate a persona with errors or with handlers that are not installed. To activate it anyway, call `POST /api/personas/{name}/activate?force=true`. Restart the process to apply the change.
 
 ## Plugin presets
 
@@ -92,7 +92,7 @@ A bridge is a client that moves messages between a chat room and hivemind-core. 
 
 ## OVOS servers
 
-This page keeps a list of external servers of the types persona, STT, TTS and translation. Each entry has a name, a type and a base URL. The health check asks `/v1/models` of a persona server and `/status` of the other types, and waits 3 seconds at most. The list does not change what hivemind-core uses. To use a server, configure the matching plugin with its URL.
+This page keeps a list of external servers of the types persona, STT, TTS, translation and other. Each entry has a name, a type and a base URL. The health check asks `/v1/models` of a persona server and `/status` of an STT, TTS or translation server. When that request gets no answer, it asks the base URL. The health check of a server of the type other asks its base URL. Each request has a timeout of 3 seconds. The list does not change what hivemind-core uses. To use a server, configure the matching plugin with its URL.
 
 ## Monitor
 

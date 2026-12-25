@@ -42,7 +42,7 @@ The panel also edits the blocks of hivemind-core: `agent_protocol`, `binary_prot
 
 ## Plugin modules
 
-The **Plugins** pages offer these modules. The module name goes into `server.json`. The panel reads this list from `plugins_config.json`.
+The panel offers these modules. The module name goes into `server.json`. The panel reads the modules from `plugins_config.json`. The Package column names the package that provides the module.
 
 | Kind | Module | Package |
 | :--- | :--- | :--- |
@@ -56,6 +56,14 @@ The **Plugins** pages offer these modules. The module name goes into `server.jso
 | binary | `hivemind-audio-binary-protocol-plugin` | `hivemind-audio-binary-protocol` |
 
 The module name and the package name are not always the same. Write the module name in `server.json`, and give the package name to the install box.
+
+For three modules, `plugins_config.json` names a different package: `ovos-bus-client` for the OVOS agent, `ovos-persona` for the persona agent and `json_database` for the JSON database. The panel uses that name to show whether the module is installed, and its **Install** button installs that package. `hivemind-core` depends on `hivemind-ovos-agent-plugin` and `hivemind-json-db-plugin`, so both come with the panel. It does not depend on the persona agent. Install that plugin yourself, in the environment of the panel.
+
+```bash
+uv pip install --prerelease=allow hivemind-persona-agent-plugin
+```
+
+The stable release of this plugin on PyPI requires an earlier `hivemind-bus-client` than `hivemind-core` does, so the line allows prereleases.
 
 ## Install a package
 

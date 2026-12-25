@@ -38,7 +38,7 @@ The package installs one command, `hivemind-admin-panel`. This page lists its fl
 | `server.json` exists but is not valid JSON | The command prints `Refusing to start` with the parse error and stops. It does not change the file |
 | `--host` is not loopback and the credentials are `admin` / `admin` | The command prints `REFUSING TO START` and stops with exit code `2` |
 
-Loopback means `127.0.0.1`, `localhost`, `::1` or an empty value.
+Loopback means `127.0.0.1`, `localhost` or `::1`.
 
 ## Examples
 

@@ -37,7 +37,7 @@ The browser cannot set headers on an event stream. It asks `POST /api/events/tic
 
 ## Default credentials
 
-While the first account uses `admin` / `admin`, the panel answers `403` to every request except `/api/health`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` and `/api/setup/status`. It also refuses to start on a non-loopback `--host` unless you pass `--i-know-what-im-doing`.
+While the first account uses `admin` / `admin`, the API answers `403` to every request except `/api/health`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` and `/api/setup/status`. It also refuses to start on a non-loopback `--host` unless you pass `--i-know-what-im-doing`.
 
 ## Requests from other sites
 

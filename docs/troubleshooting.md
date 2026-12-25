@@ -59,7 +59,7 @@ Test Chat also fails when the WebSocket transport uses TLS, and when another cli
 
 ## Profile activation with client copy fails
 
-Activation with the option to copy clients returns `500` with `Migration failed` when the source has a client that the target lacks. `POST /api/database/migrate` and `POST /api/database/copy-client` fail the same way, and `POST /api/database/{module}/clear` fails for a database that holds clients. To move the clients, take a backup with `GET /api/backup`, activate without the copy, restart the process and restore the backup. The target database assigns the client ids again. See [hivemind-admin-panel#142](https://github.com/JarbasHiveMind/hivemind-admin-panel/issues/142).
+Activation with the option to copy clients returns `500` with `Migration failed` when the source has a client that the target lacks. `POST /api/database/migrate` has the same fault when it copies clients, but it answers `200` with `"success": false` and a message that starts with `Migration failed`. `POST /api/database/copy-client` answers `500`, and `POST /api/database/{module}/clear` answers `500` for a database that holds clients. To move the clients, take a backup with `GET /api/backup`, activate without the copy, restart the process and restore the backup. The target database assigns the client ids again. See [hivemind-admin-panel#142](https://github.com/JarbasHiveMind/hivemind-admin-panel/issues/142).
 
 ---
 [← Prev](api-reference.md) · [Home](index.md) · [Next →](development.md)

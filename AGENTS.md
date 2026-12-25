@@ -31,11 +31,11 @@
 - Each field of a request model is used by its handler (`tests/test_request_model_fields.py`).
 - A floor on a `hivemind-` dependency is a prerelease, and each dependency has a version constraint (`tests/test_requirements.py`).
 - `app.js` escapes values that it puts in HTML and inline handlers (`tests/test_frontend_escaping.py`).
-- Text keeps a contrast of 4.5:1 in each theme (`tests/test_theme_contrast.py`).
+- Text keeps a contrast of 4.5:1 on the page surfaces of each theme. Button text keeps 4.5:1, or the lower ratio that the test records for that button (`tests/test_theme_contrast.py`).
 
 ## Other rules
 
 - `license_check.yml` checks the licenses of the dependencies. The package is Apache-2.0.
 - Do not edit `version.py`. The release workflows change it.
 - The `--host` default stays `127.0.0.1`.
-- A route that changes `server.json` calls `_snapshot_config` in `api.py` first. Password change, profile activation and database migration do not.
+- A route that changes `server.json` calls `_snapshot_config` in `api.py` first. Password change, profile activation, database migration and the two `/setup/ack` routes do not. The write of a missing `admin_token_secret` does not either.

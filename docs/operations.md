@@ -29,7 +29,7 @@ The panel keeps the last 500 events and 1000 messages in memory. They are lost w
 
 The panel copies `server.json` into `config_backups/` before these actions: a configuration save, enabling or disabling a plugin, activating a persona, applying a preset, changing the policy, restoring a snapshot and a restore of a backup that includes the configuration. It keeps the last 20 copies.
 
-A password change, a database profile activation and a database migration take no snapshot. Take one by hand first, with the snapshot button on **Operations** or with `POST /api/config/backups`.
+A password change, a database profile activation, a database migration and a dismissed security warning take no snapshot. Take one by hand first, with the snapshot button on **Operations** or with `POST /api/config/backups`.
 
 `GET /api/config/backups/diff?file=<name>` shows what a restore changes. `POST /api/config/backups/restore` restores one copy. When `server.json` cannot be parsed, the panel keeps the broken file as `server.json.unreadable-<time>` and then restores the copy.
 
@@ -42,6 +42,7 @@ A password change, a database profile activation and a database migration take n
 - A client with a known access key is skipped.
 - A revoked client is not restored.
 - A permission flag that the backup lacks is restored as denied.
+- The list of registered servers is replaced by the list in the backup.
 - The configuration is restored only when the request sets `restore_config`.
 
 ## TLS certificates

@@ -35,7 +35,7 @@ ssh -L 8100:127.0.0.1:8100 user@server
 
 Open <http://127.0.0.1:8100>. The page shows a login form. The first account is `admin` with the password `admin`.
 
-The panel then asks you to change the password. It must have at least 12 characters and must not be a known default. The panel stores it as a PBKDF2 hash in `server.json`. Until you change the default password, the API answers `403` to every request that is not part of the login.
+The panel then asks you to change the password. It must have at least 12 characters and must not be a known default. The panel stores it as a PBKDF2 hash in `server.json`. Until you change the default password, the API answers `403` to every request except those for health, login, password and setup status.
 
 You can do the same step with `curl`.
 
