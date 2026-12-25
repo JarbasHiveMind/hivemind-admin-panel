@@ -1,79 +1,76 @@
 # Security
+<!-- agent-hint
+covers: accounts, roles, sessions, password rules, request checks, the security self-check and network exposure
+source: hivemind_admin_panel/_auth.py, hivemind_admin_panel/api.py, hivemind_admin_panel/__main__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: deployment.md, api-reference.md
+-->
 
-The admin panel is a **privileged control plane**. Through it an authenticated
-caller can install Python packages, migrate and clear databases, mint client
-credentials, and restart the service. Treat access to it as equivalent to shell
-access on the host.
+The panel can install packages, clear databases and read client passwords. Treat access to it like shell access to its host. This page says how the panel protects itself and how to expose it.
 
-## Authentication
+## Accounts and roles
 
-- **HTTP Basic** (or a Bearer token from `POST /auth/login`) on every endpoint
-  except `GET /health`.
-- Credentials come from `server.json` (`admin_user` / `admin_pass`); comparison is
-  timing-safe. New passwords are stored **hashed** (PBKDF2) via `POST /auth/password`.
-- The defaults are `admin` / `admin`.
+The first account is `admin_user` with `admin_pass` (both `admin` by default). More accounts go in the `users` list of `server.json`. There are two roles.
 
-## First-run gate & self-check
+- `admin` can use every route.
+- `operator` can read, and it can change its own password. It can validate and compare a configuration. It can test a database connection, a persona or a preset. It can send a test message to a persona and get the reply. It cannot test a saved database profile. It cannot change clients, the configuration or plugins, and it cannot read client passwords.
 
-![First-run security gate](img/first-run-gate.png)
+The [REST API](api-reference.md) table shows the role of each route.
 
-The panel actively pushes you off the defaults rather than just warning:
+## Login
 
-- **Forced password change.** When you log in while the default password is still
-  in use, a modal blocks the entire UI until you set a new one (minimum 8
-  characters, stored hashed). It cannot be dismissed.
-- **Dashboard security self-check.** A card at the top of the dashboard runs
-  `GET /setup/status` and reports, with red/yellow/green status and a fix hint:
-  whether the admin password is still default (critical), whether the panel is
-  bound to a non-loopback address (warning), and whether the hivemind-core
-  websocket has TLS configured (info). It stays red until criticals clear.
-  A *warning* you've handled deliberately (e.g. binding `0.0.0.0` behind a proxy)
-  can be **dismissed** from the card — criticals cannot, and the dismissal is
-  audit-logged.
-- **Run-mode badge.** The top bar shows whether hivemind-core runs **in-process**
-  (closing the panel stops the server) or the panel is in **panel-only** mode.
+The web interface has a login form. It sends the name and password to `POST /api/auth/login` and receives a signed token. Scripts send the token as `Authorization: Bearer <token>`, or use HTTP Basic.
+
+## Limits
+
+| Limit | Value |
+| :--- | :--- |
+| Shortest password that you can set | 12 characters |
+| Life of a session token | 12 hours |
+| Failed logins for one name before `429` | 10 in 5 minutes |
+| Life of a ticket for the event stream | 30 seconds, one use |
+
+A password also cannot be a known default, such as `admin`, `password`, `hivemind` or `change-me-before-exposing`. A password change replaces the signing key, so every token stops working.
+
+The browser cannot set headers on an event stream. It asks `POST /api/events/ticket` for a ticket and puts it in the URL of `/api/events`. The ticket opens only that stream.
+
+## Default credentials
+
+While the first account uses `admin` / `admin`, the API answers `403` to every request except `/api/health`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me`, `/api/auth/password` and `/api/setup/status`. It also refuses to start on a non-loopback `--host` unless you pass `--i-know-what-im-doing`.
+
+## Requests from other sites
+
+A `POST`, `PUT`, `PATCH` or `DELETE` request is refused in these cases.
+
+- The `Content-Type` is one that an HTML form can send: `application/x-www-form-urlencoded`, `multipart/form-data` or `text/plain`. The answer is `415`.
+- `Sec-Fetch-Site` is `cross-site` or `same-site`, or the `Origin` host differs from the `Host` header. The answer is `403`.
+
+A reverse proxy must pass the `Host` header through. The panel does not send `WWW-Authenticate` on a `401`, so a browser does not keep and send the credentials again.
+
+## Self-check
+
+The dashboard shows a security card from `GET /api/setup/status`. It runs these checks.
+
+| Check | Severity | Passes when |
+| :--- | :--- | :--- |
+| `admin_password` | critical | The first account does not use the plain text `admin` / `admin` |
+| `bind_host` | warning | The panel listens on a loopback address |
+
+An admin can dismiss a warning. A critical check cannot be dismissed. There is no check for TLS on the WebSocket transport, because HiveMind encrypts its own messages.
 
 ## Network exposure
 
-- Bind to `127.0.0.1` (the default in both modes) unless the panel sits behind a
-  trusted reverse proxy that terminates TLS and adds authentication.
-- `--host 0.0.0.0` (and the Docker image) expose it on all interfaces — only
-  do this behind a proxy / firewall. See [Deployment](deployment.md).
-- The panel speaks plain HTTP; put TLS at the proxy.
+Keep the panel on `127.0.0.1`. Reach it through an SSH tunnel, or through a reverse proxy that handles TLS and authentication. The panel itself serves plain HTTP. See [Deployment](deployment.md).
 
-## Powerful endpoints to be aware of
+## Secrets and records
 
-| Endpoint | Risk |
-|----------|------|
-| `POST /plugins/install` | runs `pip install <package>` in the server's interpreter |
-| `POST /database/migrate`, `/database/{module}/clear` | move or delete client records |
-| `POST /clients`, `/clients/{id}/credentials` | mint / reveal access keys and crypto keys |
-| `POST /config`, `/config/restart` | rewrite `server.json`, restart hivemind-core |
+- `server.json` holds the account passwords or their hashes, the signing key and, for some database modules, a database password. The panel sets its mode to `0600`.
+- `GET /api/config` replaces these secrets with a placeholder. A save keeps the stored value when the placeholder comes back.
+- `GET /api/backup` returns every client with its password. Only an admin can call it. Keep the file like a password store.
+- The audit log records each `POST`, `PUT` and `DELETE` that succeeds, with the user, the path and the status. It also records each call to `/api/auth/login`, good or bad.
 
-## Current hardening gaps
-
-These are known and worth accounting for when deploying:
-
-- **No CSRF protection** on state-changing requests — do not host the panel on a
-  shared origin with untrusted content; keep it on its own host/port behind a proxy.
-- The web UI stores credentials in `sessionStorage` (cleared on tab close) and HTML-
-  escapes user-controlled strings, but Basic auth means the browser holds the
-  credentials for the session.
-- `POST /plugins/install` installs into the live interpreter; the new package is not
-  importable until the service restarts, and the endpoint trusts the caller to
-  supply a sane package name. Restrict who can reach the panel accordingly.
-
-## Recommended posture
-
-1. Strong `admin_pass`.
-2. Bind `127.0.0.1`, or `0.0.0.0` only behind a TLS-terminating, authenticating
-   reverse proxy.
-3. Network-isolate the host; the panel and the OVOS bus it can reach are trusted
-   surfaces.
+The access key of a client is its public identifier. The password of a client is the secret.
 
 ---
-
-<!-- nav-footer -->
-|  |  |  |
-|:--|:-:|--:|
-| ← [Operations](operations.md) | [📖 Docs home](index.md) | [Deployment](deployment.md) → |
+[← Prev](configuration.md) · [Home](index.md) · [Next →](operations.md)

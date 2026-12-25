@@ -1,82 +1,64 @@
 # Development
+<!-- agent-hint
+covers: the source layout, the test commands, the CI workflows and how the panel hooks into hivemind-core
+source: pyproject.toml, package.json, .github/workflows/, tests/conftest.py, hivemind_admin_panel/__main__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: api-reference.md, ../AGENTS.md
+-->
+
+This page is for people who change the panel.
 
 ## Setup
 
 ```bash
 git clone https://github.com/JarbasHiveMind/hivemind-admin-panel
 cd hivemind-admin-panel
-pip install -e ".[test]"      # or: uv pip install -e ".[test]"
+uv venv
+uv pip install --python .venv/bin/python --prerelease=allow -e ".[test]"
 ```
 
 ## Layout
 
-| Path | Contents |
-|------|----------|
-| `hivemind_admin_panel/` | the package (`api.py`, `__main__.py`, `static/`, JSON defaults) |
-| `tests/` | Python end-to-end test suite (pytest) |
-| `frontend/` | legacy JS/Jest tests for the SPA |
-| `docs/` | this documentation |
-| `docker/` | `server.json` used by the Compose stack |
+| Path | Content |
+| :--- | :--- |
+| `hivemind_admin_panel/__main__.py` | The command, the run modes and the hooks into hivemind-core |
+| `hivemind_admin_panel/api.py` | The REST API, under `/api` |
+| `hivemind_admin_panel/_auth.py` | Accounts, password hashes, tokens and the audit log |
+| `hivemind_admin_panel/_chat.py`, `_persona_chat.py` | Test Chat and persona chat sessions |
+| `hivemind_admin_panel/_metrics.py` | Events and messages in memory |
+| `hivemind_admin_panel/static/` | The web interface, plain HTML, CSS and JavaScript with no build step |
+| `tests/` | Python tests |
+| `frontend/` | Tests of the JavaScript |
+| `integration/` | A manual check against a running panel |
 
-## Running the tests
+## How the panel sees hivemind-core
+
+In the in-process run mode, the panel makes a `HiveMindService` and replaces its listener protocol class with a subclass. The subclass records connections, disconnections, rejected keys and messages, then calls hivemind-core. hivemind-core needs no code for the panel.
+
+## Tests
 
 ```bash
-pytest tests/ -v
+.venv/bin/python -m pytest tests
+npm ci
+npm test
 ```
 
-### How the end-to-end suite works
-
-The suite (`tests/conftest.py`) is genuinely end-to-end, not mock-heavy:
-
-- It points `XDG_CONFIG_HOME` / `XDG_DATA_HOME` at a throwaway temp directory
-  **before** any hivemind/ovos import, so all config and database state is isolated.
-- It writes a real `server.json` with known admin credentials and a JSON client DB.
-- It injects a **real `ClientDatabase`** into the app via `init_injected_objects`
-  and drives the app through FastAPI's `TestClient` with real HTTP Basic auth.
-
-So client CRUD, ACL edits, config writes, database profiles, and personas are
-exercised against real on-disk state. Only genuinely external boundaries are
-stubbed, and only in the tests that touch them:
-
-| Boundary | Stub |
-|----------|------|
-| `POST /plugins/install` | `subprocess.run` monkeypatched (never runs `pip`) |
-| `GET /ovos/test-bus` | `socket` / `create_connection` monkeypatched (no network) |
-| `GET /plugins/solvers` | plugin-discovery functions monkeypatched for determinism |
-
-Test modules map to API domains: `test_auth`, `test_health`, `test_clients`,
-`test_client_acls`, `test_config`, `test_monitoring`, `test_plugins`,
-`test_database`, `test_personas`, `test_ovos_bus`, plus `test_smoke` (package +
-asset bundling).
+`tests/conftest.py` points `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` at a temporary folder before it imports the package. It writes a `server.json` with a test password and a JSON client database, and calls the API through the FastAPI `TestClient`. The JavaScript tests run with Jest and jsdom.
 
 ## CI
 
-GitHub Actions wire the repo to the shared OpenVoiceOS `gh-automations` reusable
-workflows (always `@dev`):
+| Workflow | What it does |
+| :--- | :--- |
+| `build-tests.yml` | Runs `tests/` on a matrix of Python versions |
+| `coverage.yml` | Runs `tests/` with coverage of `hivemind_admin_panel` |
+| `frontend-tests.yml` | Runs `npm ci` and `npm test` when the JavaScript or its tests change |
+| `lint.yml` | Runs ruff |
+| `license_check.yml`, `pip_audit.yml` | Check the licenses and known faults of the dependencies |
+| `release_workflow.yml`, `publish_stable.yml` | Publish an alpha or a stable release to PyPI |
+| `publish-docker.yml` | Builds the container image for GHCR on a push to `master`, a release or by hand |
 
-| Workflow | Role |
-|----------|------|
-| `build-tests` | install the wheel + `[test]` extra, run `tests/` on a Python matrix |
-| `coverage` | run the suite with coverage on `hivemind_admin_panel` |
-| `lint` | ruff |
-| `license_check`, `pip_audit` | dependency license + vulnerability audit |
-| `release-preview`, `release_workflow`, `publish_stable` | alpha/stable PyPI releases |
-| `repo-health`, `conventional-label` | repo hygiene + PR labelling |
-| `publish-docker` | build + push the container image to GHCR |
-
-The end-to-end suite runs in `build-tests` and `coverage` on every PR.
-
-## Conventions
-
-- Versions bump automatically from conventional-commit prefixes; **do not edit
-  `version.py`** by hand.
-- Branch model: work on a feature branch → PR into `dev`; releases flow `dev` →
-  `master`. `dev` is the default branch.
-- License: Apache-2.0; keep the SPDX header on new source files.
+Releases are automatic. Do not edit `hivemind_admin_panel/version.py`.
 
 ---
-
-<!-- nav-footer -->
-|  |  |  |
-|:--|:-:|--:|
-| ← [API reference](api-reference.md) | [📖 Docs home](index.md) | [Roadmap](roadmap.md) → |
+[← Prev](troubleshooting.md) · [Home](index.md)

@@ -1,92 +1,35 @@
-# HiveMind Admin Panel — Documentation
+# HiveMind Admin Panel documentation
+<!-- agent-hint
+covers: the parts of a running panel and the list of docs pages in reading order
+source: hivemind_admin_panel/__main__.py, hivemind_admin_panel/api.py
+generated: no
+verify: python3 docs/check_examples.py
+see: getting-started.md
+-->
 
-A web-based admin panel for [hivemind-core](https://github.com/JarbasHiveMind/HiveMind-core):
-manage the devices on your voice mesh, who's allowed to do what, the AI that
-answers, and watch it all live — from a browser.
+One command gives you hivemind-core and a web page to run it. The [README](../README.md) has the install line.
 
-New here? Read **[Concepts](concepts.md)** first, then follow the
-**[Tutorial](tutorial.md)**. Already know HiveMind? Jump to the
-**[CLI](cli.md)** or **[API reference](api-reference.md)**.
+```mermaid
+flowchart LR
+    B[Browser or script] -->|HTTP, port 8100| P[Admin panel]
+    subgraph one process
+        P --> C[hivemind-core]
+    end
+    S[Satellites] -->|WebSocket, port 5678| C
+    C -->|port 8181| A[OVOS messagebus and ovos-core]
+```
 
-![Dashboard](img/dashboard.png)
+The panel and hivemind-core run in one process. With `--no-core` the panel runs alone and reads the same configuration and client database.
 
----
-
-## 🟢 Zero → running (newcomers)
-
-Start here if you've never run HiveMind. No prior knowledge assumed.
-
-1. **[Concepts](concepts.md)** — what hivemind-core, a satellite, an ACL, a
-   persona and an agent actually are, in plain language.
-2. **[Getting started](getting-started.md)** — install and launch in two commands.
-3. **[Tutorial: zero to hero](tutorial.md)** — a full walkthrough: launch, pair
-   your first satellite with a QR code, lock it down with an ACL, give it a
-   personality, and watch messages flow live.
-4. **[Glossary](glossary.md)** — every term, defined.
-5. **[Troubleshooting & FAQ](troubleshooting.md)** — when something doesn't work.
-
-## 🔵 Operate it (running a real deployment)
-
-1. **[Running](running.md)** — in-process (default) vs. `--no-core`.
-2. **[CLI reference](cli.md)** — every command-line flag.
-3. **[Configuration](configuration.md)** — `server.json`, credentials, database
-   backends, personas.
-4. **[Plugin presets](presets.md)** — reusable STT/TTS/WW/VAD/agent/network configs.
-5. **[Operations](operations.md)** — monitoring, sessions & roles, pairing,
-   backup/restore, policy, TLS.
-5. **[Security](security.md)** — the auth model and how to harden it.
-6. **[Deployment](deployment.md)** — Docker, Compose, reverse proxy, systemd.
-7. **[OVOS servers](ovos-servers.md)** — persona/STT/TTS/translate servers and the
-   homelab topology.
-8. **[Chat bridges](bridges.md)** — bring Matrix/Twitch/Mattermost/DeltaChat/HackChat
-   rooms into your hub.
-9. **[Test Chat](test-chat.md)** — chat through the hub as any client to verify it
-   end-to-end.
-
-## 🟣 Hack on it (advanced developers)
-
-1. **[Architecture](architecture.md)** — components, the injection seam, the live
-   protocol tap, the threading model.
-2. **[Extending the panel](extending.md)** — add an endpoint, a UI page, or a
-   translation; the module map.
-3. **[API reference](api-reference.md)** — every REST endpoint with `curl`.
-4. **[Development](development.md)** — local setup, the end-to-end test suite, CI.
-5. **[Roadmap & status](roadmap.md)** — what's built.
-
----
-
-## What it manages, at a glance
-
-| Area | What you can do |
-|------|-----------------|
-| **Clients** | Provision satellites, mint/reveal keys, QR-pair, tag, bulk-edit |
-| **ACLs** | Per-client whitelists of message types, skills, intents; admin/escalate/propagate flags |
-| **Test Chat** | Impersonate any client and chat through the hub to verify it end-to-end |
-| **Bridges** | Provision & recognize Matrix/Twitch/Mattermost/DeltaChat/HackChat bridges |
-| **Agents & personas** | Pick the AI that answers; author personas; live test-chat |
-| **Monitoring** | Live metrics, event feed, message inspector, log tail, audit log |
-| **Databases** | JSON / SQLite / Redis backends, profiles, migration |
-| **Plugins** | Discover & install network/agent/database/voice plugins (via uv) |
-| **Ops** | Backup/restore, policy chain, TLS certs |
-| **Servers** | Register & health-check external OVOS servers |
-
-## Two ways to run it
-
-- **Default** — `hivemind-admin-panel` starts hivemind-core *in-process* and
-  serves the UI. You run **one** command; there is no separate `hivemind-core`
-  process to manage.
-- **`--no-core`** — serve the panel only, against a host's on-disk state or a
-  hivemind-core managed elsewhere.
-
-See [Running](running.md).
-
-## License
-
-Apache-2.0.
-
----
-
-<!-- nav-footer -->
-|  |  |
-|:--|--:|
-| 📖 Documentation home | [Concepts](concepts.md) → |
+| Page | What you get there |
+| :--- | :--- |
+| [Getting started](getting-started.md) | The steps from the install to the first satellite |
+| [Command line](cli.md) | The flags, the run modes and the exit codes |
+| [Web interface](web-ui.md) | Each page of the panel, ACL templates, presets and chat bridges |
+| [Configuration](configuration.md) | The `server.json` keys, the plugin modules and the files the panel writes |
+| [Security](security.md) | Login, roles, limits and network exposure |
+| [Operations](operations.md) | Monitoring, snapshots, backups, certificates and restarts |
+| [Deployment](deployment.md) | Docker Compose, a service unit and a reverse proxy |
+| [REST API](api-reference.md) | Each route with its role and request body |
+| [Troubleshooting](troubleshooting.md) | Known faults and what to do |
+| [Development](development.md) | The source layout, the tests and the CI workflows |

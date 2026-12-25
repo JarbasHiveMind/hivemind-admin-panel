@@ -1,141 +1,61 @@
-# Operations & monitoring
+# Operations
+<!-- agent-hint
+covers: monitoring, configuration snapshots, backup and restore, TLS certificates, the admission policy and restarts
+source: hivemind_admin_panel/api.py, hivemind_admin_panel/_metrics.py
+generated: no
+verify: python3 docs/check_examples.py
+see: security.md, troubleshooting.md
+-->
 
-Beyond configuration, the panel is an operations console. This page covers the
-real-time, security, onboarding and ops features.
+This page covers the daily work with a running server. The paths are relative to the panel address, for example `http://127.0.0.1:8100`.
 
-## Monitor (real-time)
+## Monitoring
 
-![Monitor](img/monitor.png)
+| What | Route |
+| :--- | :--- |
+| Status, run mode and counts, with no login | `GET /api/health` |
+| Start error of hivemind-core | `GET /api/startup-error` |
+| Uptime, counters and live counts | `GET /api/metrics` |
+| Recent events | `GET /api/events/recent` |
+| Live snapshots and events as server-sent events | `GET /api/events` |
+| Recent HiveMind messages, by type or peer | `GET /api/messages/recent` |
+| Connected clients, and recent rejections for admins | `GET /api/connections` |
+| The tail of `core.log` | `GET /api/logs` |
+| Admin actions | `GET /api/audit` |
 
-The **Monitor** page surfaces live state:
+The panel keeps the last 500 events and 1000 messages in memory. They are lost when the process stops. Live connections and messages need the in-process run mode. `GET /api/logs` returns a note in place of lines when hivemind-core writes no log file.
 
-- **Metrics** — uptime, active connections, total clients, service status, and
-  action counters (`GET /metrics`). Tick **live** to stream updates over
-  Server-Sent Events (`GET /events`).
-- **Event feed** — recent hivemind-core/admin events from an in-process ring buffer
-  (`GET /events/recent`); the SSE stream pushes new ones as they happen.
-- **hivemind-core log** — tail of `core.log` with optional level filter (`GET /logs`).
-- **Audit log** — every mutating admin request, with the acting user
-  (`GET /audit`).
+## Configuration snapshots
 
-> The SSE feed authenticates with a short-lived token passed as `?access_token=`
-> because the browser `EventSource` API cannot set headers.
+The panel copies `server.json` into `config_backups/` before these actions: a configuration save, enabling or disabling a plugin, activating a persona, applying a preset, changing the policy, restoring a snapshot and a restore of a backup that includes the configuration. It keeps the last 20 copies.
 
-## Authentication, roles & audit
+A password change, a database profile activation, a database migration and a dismissed security warning take no snapshot. Take one by hand first, with the snapshot button on **Operations** or with `POST /api/config/backups`.
 
-- **Session tokens** — `POST /auth/login` exchanges credentials for an
-  HMAC-signed bearer token; send it as `Authorization: Bearer <token>`. HTTP
-  Basic still works for scripts/back-compat. `GET /auth/me` reports the current
-  user/role; `POST /auth/logout` is a client-side token discard.
-- **Roles** — `admin` (full) and `operator` (read + non-destructive writes).
-  Extra accounts go in `server.json`:
+`GET /api/config/backups/diff?file=<name>` shows what a restore changes. `POST /api/config/backups/restore` restores one copy. When `server.json` cannot be parsed, the panel keeps the broken file as `server.json.unreadable-<time>` and then restores the copy.
 
-  ```jsonc
-  { "users": [{ "username": "ops", "password": "...", "role": "operator" }] }
-  ```
+## Backup and restore
 
-  Destructive actions (plugin install, DB migrate/clear, restore, policy/cert
-  writes) require the `admin` role.
-- **Audit log** — a middleware records every `POST`/`PUT`/`DELETE` (user, path,
-  status) to `~/.local/share/hivemind-admin/audit.log`.
-- **uv installs** — `POST /plugins/install` uses `uv` (pip fallback) and is
-  admin-gated.
+`GET /api/backup` returns the configuration, every client with its password and the registered servers. It leaves out `admin_pass` and `admin_token_secret`.
 
-## Satellite onboarding (pairing)
+`POST /api/restore` adds the clients that the database does not have. These rules apply.
 
-The **Topology** page draws hivemind-core and its satellites; click a satellite to open
-a **pairing modal** with a scannable **QR code** and the full bundle:
+- A client with a known access key is skipped.
+- A revoked client is not restored.
+- A permission flag that the backup lacks is restored as denied.
+- The list of registered servers is replaced by the list in the backup.
+- The configuration is restored only when the request sets `restore_config`.
 
-- `GET /clients/{id}/pairing` — credentials + hivemind-core websocket endpoint + a QR JSON
-  payload. Pass `?host=<LAN-IP>` when hivemind-core binds `0.0.0.0`.
-- `GET /clients/{id}/pairing/qr.svg` — the bundle rendered as a QR SVG.
-- `POST /clients/bulk` — batch `delete` / `make_admin` / `revoke_admin` /
-  `apply_template` over many clients.
+## TLS certificates
 
-## OVOS servers
+**Operations**, **Generate self-signed** makes a certificate and key for the WebSocket transport. The common name is `hivemind`, and it is valid for 10 years. It needs the `cryptography` package. Set `ssl` in the `hivemind-websocket-plugin` block to use it, then restart. Test Chat does not work with TLS. HiveMind encrypts its messages without TLS too.
 
-The **OVOS Servers** page registers external [persona/STT/TTS/translate
-servers](ovos-servers.md) and health-checks them:
+## Admission policy
 
-- `GET/POST /servers`, `DELETE /servers/{id}` — registry stored under
-  `~/.config/hivemind-admin/servers.json`.
-- `GET /servers/{id}/health` — reachability + latency probe.
+`policy.chain` in `server.json` is the list of policy plugins that hivemind-core runs on every client message. `GET` and `PUT /api/policy` read and replace the list. A save takes a snapshot.
 
-## Personas & agents
+## Restart
 
-- **Multi-turn test chat** — `POST /personas/{name}/chat/sessions` opens a session
-  that keeps one live `Persona` (and its memory) across turns; `say`/`messages`
-  drive it; `DELETE` (or "New session") resets. The legacy one-shot
-  `POST /personas/{name}/chat` still works.
-- **Pre-activation validation** — `POST /personas/{name}/activate` rejects (409) a
-  persona with config errors or uninstalled handlers, unless `?force=true`.
-- `GET /plugins/agents` lists installed plugins per modern engine type (chat,
-  memory, summarizer, reranker, retrieval, QA, yes/no, multimodal, coreference).
-- `GET /plugins/memory` lists persona memory plugins.
-
-## Plugin lifecycle
-
-Install is no longer one-way. Installed plugins show their **version** and gain
-**⬆ Update** and **✕ Uninstall** buttons (OVOS Plugins page, per tab):
-
-- `POST /plugins/install` / `POST /plugins/upgrade` — `uv pip install [--upgrade]`
-  (pip fallback); upgrade reports the before→after version.
-- `POST /plugins/uninstall` — `uv pip uninstall`; **refused** if the package
-  provides a currently-active module (agent/network/database/binary) — switch
-  modules first.
-- `version` is surfaced on `/plugins`, `/plugins/installed/ovos/{type}`, and
-  `/plugins/solvers`. All lifecycle writes are admin-gated and prompt a restart.
-
-![Plugin lifecycle](img/plugin-lifecycle.png)
-
-## Backup, policy & TLS (Operations page)
-
-![Operations](img/operations.png)
-
-- **Backup/restore** — `GET /backup` downloads a config + clients + servers
-  bundle; `POST /restore` re-adds missing clients (and optionally config/servers).
-- **Config history** — `server.json` is snapshotted automatically before every
-  config/plugin change (kept: last 20). The **Config history** card lists snapshots
-  with **Diff** (`GET /config/backups/diff`) and **Revert**
-  (`POST /config/backups/restore`, which snapshots the current state first). Manual
-  snapshot: `POST /config/backups`.
-
-![Config history](img/config-history.png)
-- **Policy chain** — `GET/PUT /policy` edits the message admission policy chain.
-- **TLS certs** — `GET /certs` shows certificate status for the websocket
-  transport; `POST /certs/generate` creates a self-signed cert.
-
-## Mesh topology
-
-`GET /topology` returns graph data (hivemind-core + client nodes, edges, live `online`
-flags) — rendered as an interactive SVG on the Topology page.
-
-## API docs
-
-FastAPI's interactive Swagger UI is served at **`/api/docs`** (OpenAPI schema at
-`/api/openapi.json`).
-
-## Live monitoring & message inspector
-
-When hivemind-core runs **in-process** (the default), the panel taps the listener
-protocol, so `/connections`, `/stats`, the topology `online` flags, and the
-**message inspector** (`GET /messages/recent`, filter by `msg_type`/`peer`) are
-authoritative — no hivemind-core change required. In `--no-core` mode they degrade
-gracefully.
-
-## Security notes
-
-- **Password hashing** — `server.json` passwords may be PBKDF2 hashes
-  (`pbkdf2_sha256$…`); legacy plaintext still works. Change your password with
-  `POST /auth/password` (stores a hash).
-- **CSRF** is not applicable: the API authenticates via the `Authorization` header
-  (Basic/Bearer), not cookies, so it is not exposed to cross-site request forgery.
-- **Config dry-run** — `POST /config/diff` previews added/removed/changed keys
-  before you apply a config.
+Changes to plugins, the agent backend, transports and the database apply after a restart of the process. Stop `hivemind-admin-panel` and start it again, or restart its service or container. The **Restart** buttons and `POST /api/config/restart` do not restart hivemind-core.
 
 ---
-
-<!-- nav-footer -->
-|  |  |  |
-|:--|:-:|--:|
-| ← [Plugin presets](presets.md) | [📖 Docs home](index.md) | [Security](security.md) → |
+[← Prev](security.md) · [Home](index.md) · [Next →](deployment.md)
