@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.17a2](https://github.com/JarbasHiveMind/hivemind-admin-panel/tree/0.3.17a2) (2026-12-25)
+
+[Full Changelog](https://github.com/JarbasHiveMind/hivemind-admin-panel/compare/0.3.17a1...0.3.17a2)
+
+**Merged pull requests:**
+
+- docs: rewrite the README and add a docs folder [\#143](https://github.com/JarbasHiveMind/hivemind-admin-panel/pull/143) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.3.17a1](https://github.com/JarbasHiveMind/hivemind-admin-panel/tree/0.3.17a1) (2026-11-13)
 
 [Full Changelog](https://github.com/JarbasHiveMind/hivemind-admin-panel/compare/0.3.16a1...0.3.17a1)
@@ -360,7 +368,6 @@
 **Merged pull requests:**
 
 - Update dependency node to v24 [\#35](https://github.com/JarbasHiveMind/hivemind-admin-panel/pull/35) ([renovate[bot]](https://github.com/apps/renovate))
-- Update actions/setup-node action to v7 [\#34](https://github.com/JarbasHiveMind/hivemind-admin-panel/pull/34) ([renovate[bot]](https://github.com/apps/renovate))
 
 ## [0.1.11a1](https://github.com/JarbasHiveMind/hivemind-admin-panel/tree/0.1.11a1) (2026-08-12)
 
@@ -381,10 +388,6 @@
 ## [0.1.9a1](https://github.com/JarbasHiveMind/hivemind-admin-panel/tree/0.1.9a1) (2026-08-12)
 
 [Full Changelog](https://github.com/JarbasHiveMind/hivemind-admin-panel/compare/0.1.8a1...0.1.9a1)
-
-**Merged pull requests:**
-
-- fix: stop docker compose publishing the panel on every interface [\#33](https://github.com/JarbasHiveMind/hivemind-admin-panel/pull/33) ([JarbasAl](https://github.com/JarbasAl))
 
 ## [0.1.8a1](https://github.com/JarbasHiveMind/hivemind-admin-panel/tree/0.1.8a1) (2026-08-12)
 
