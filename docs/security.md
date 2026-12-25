@@ -14,7 +14,7 @@ The panel can install packages, clear databases and read client passwords. Treat
 The first account is `admin_user` with `admin_pass` (both `admin` by default). More accounts go in the `users` list of `server.json`. There are two roles.
 
 - `admin` can use every route.
-- `operator` can read, run the test and check routes, and change its own password. It cannot change clients, the configuration or plugins, and it cannot read client passwords.
+- `operator` can read, and it can change its own password. It can validate and compare a configuration. It can test a database connection, a persona or a preset. It can send a test message to a persona and get the reply. It cannot test a saved database profile. It cannot change clients, the configuration or plugins, and it cannot read client passwords.
 
 The [REST API](api-reference.md) table shows the role of each route.
 

@@ -25,7 +25,7 @@ The package installs one command, `hivemind-admin-panel`. This page lists its fl
 
 ## Run modes
 
-**In-process** is the default. The command starts hivemind-core and the panel in one process. hivemind-core runs on the main thread, so `Ctrl+C` stops both. The panel shows live connections, recent messages and service status.
+**In-process** is the default. The command starts hivemind-core and the panel in one process. hivemind-core runs on the main thread, so `Ctrl+C` stops both. The panel shows live connections and the service status. `GET /api/messages/recent` returns the type, peer and time of recent messages.
 
 **Panel only** starts with `--no-core`. The panel reads and writes the configuration and the client database. It has no live view of connections. Use it to prepare clients, or to manage a hivemind-core that another process runs on the same host.
 
