@@ -1,77 +1,71 @@
 # Getting started
+<!-- agent-hint
+covers: the steps from the install to the first satellite
+source: hivemind_admin_panel/__main__.py, hivemind_admin_panel/api.py, hivemind_admin_panel/acl_config.json
+generated: no
+verify: python3 docs/check_examples.py
+see: web-ui.md, security.md
+-->
 
-## Requirements
+This page takes you from an empty host to a satellite that can talk to your assistant.
 
-- Python 3.10+
-- A [HiveMind-core](https://github.com/JarbasHiveMind/HiveMind-core) install (pulled
-  in automatically as a dependency).
+## 1. Start the agent backend
 
-## Install
+hivemind-core does not answer questions itself. It passes them to an agent backend. The default backend is `hivemind-ovos-agent-plugin`, which connects to an OVOS messagebus at `127.0.0.1:8181`. Install and start an OVOS messagebus, `ovos-core` and your skills first.
 
-```bash
-pip install hivemind-admin-panel
-```
+When the messagebus is not there, hivemind-core waits up to 10 seconds (`connection_timeout`). Then it starts its listeners and retries in the background. Until the bus connects, the messages of your satellites do not reach an agent.
 
-Installing the panel also installs `hivemind-core`.
-
-## First run
-
-```bash
-hivemind-admin-panel --host 127.0.0.1 --port 8100
-```
-
-This launches a hivemind-core **in-process** and serves the admin panel. You do
-not run `hivemind-core` separately. Open <http://127.0.0.1:8100>. You will be
-prompted for HTTP Basic credentials.
-
-![Login](img/login.png)
-
-## Set your credentials
-
-The defaults are `admin` / `admin`. On your **first login with the default
-password, the panel forces a change** (and stores it hashed) before you can use
-anything, so the very first thing you see is:
-
-![First-run security gate](img/first-run-gate.png)
-
-You can also set credentials directly in `~/.config/hivemind-core/server.json`
-(keys `admin_user` and `admin_pass`). See [Configuration](configuration.md) and
-[Security](security.md).
-
-```jsonc
-{
-  "admin_user": "admin",
-  "admin_pass": "a-strong-password"
-}
-```
-
-## Panel only (no in-process hivemind-core)
-
-To manage on-disk state without starting a hivemind-core instance (or when a hivemind-core instance is managed
-elsewhere on the host), use `--no-core`:
+## 2. Install and start the panel
 
 ```bash
-hivemind-admin-panel --no-core --host 127.0.0.1 --port 8100
+uv pip install --prerelease=allow hivemind-admin-panel
 ```
 
-See [Running](running.md) for the difference between the two modes.
+```bash
+hivemind-admin-panel
+```
 
-## Next steps
+This starts hivemind-core and the web page. You do not run `hivemind-core` as a second process. The panel listens on `127.0.0.1:8100`. To use it from another computer, open an SSH tunnel.
 
-- [Configuration](configuration.md): credentials and the database backend.
-- [API reference](api-reference.md): drive everything over REST.
-- [Deployment](deployment.md): Docker, Compose, or reverse proxy.
+```bash
+ssh -L 8100:127.0.0.1:8100 user@server
+```
 
+## 3. Log in and set a password
 
-### What it looks like
+Open <http://127.0.0.1:8100>. The page shows a login form. The first account is `admin` with the password `admin`.
 
-**Widescreen**
+The panel then asks you to change the password. It must have at least 12 characters and must not be a known default. The panel stores it as a PBKDF2 hash in `server.json`. Until you change the default password, the API answers `403` to every request except those for health, login, password and setup status.
 
-<!-- duplicate screenshot removed -->
+You can do the same step with `curl`.
 
-**Mobile**
+```bash
+curl -u admin:admin -X POST http://127.0.0.1:8100/api/auth/password \
+  -H 'Content-Type: application/json' \
+  -d '{"old_password": "admin", "new_password": "choose-a-long-one"}'
+```
 
-![The sign-in screen you meet first (mobile)](img/login-mobile.png)
+## 4. Add a client
+
+Open **Clients** and select **Add Client**. Give it a name. The panel makes an access key and a password. The access key is the public identifier of the client. The password is the secret.
+
+![The client list with the Add Bridge and Add Client buttons](img/clients.png)
+
+## 5. Give the client its permissions
+
+At first, a client cannot send any message. hivemind-core admits only the message types in the allow list of the client, and the list starts empty.
+
+Open **Permissions**, select the client and apply a [template](web-ui.md#acl-templates). The **Minimal** template allows `recognizer_loop:utterance`. hivemind-core admits a client on the exact topic that it sends. Some clients send `ovos.utterance.handle` in place of `recognizer_loop:utterance`. For such a client, add that type too.
+
+## 6. Give the satellite its credentials
+
+Open **Topology** and select the client. In the pairing dialog, set **Host** to the address that the satellite uses to reach this computer. Then select **Generate**. The dialog shows a QR code and the same data as JSON: key, password, host, port and the TLS setting.
+
+Put these values into the satellite, for example with `hivemind-client set-identity`.
+
+## 7. Check the connection
+
+The **Dashboard** and the **Topology** page show connected clients. The **Monitor** page shows rejected connections and the hivemind-core log. The **Test Chat** page sends a sentence with the credentials of a client, so you can check its permissions and the agent. See [Troubleshooting](troubleshooting.md) if the chat does not connect.
 
 ---
-[← Concepts](concepts.md) · [Home](index.md) · [Tutorial →](tutorial.md)
+[← Prev](index.md) · [Home](index.md) · [Next →](cli.md)

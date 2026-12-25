@@ -1,182 +1,111 @@
 # Deployment
+<!-- agent-hint
+covers: the Docker Compose stack, a single container, a systemd unit and a reverse proxy
+source: Dockerfile, docker-compose.yml, docker/server.json, hivemind_admin_panel/__main__.py
+generated: no
+verify: python3 docs/check_examples.py
+see: security.md, configuration.md
+-->
 
-## Docker (single container)
-
-The image runs `hivemind-admin-panel`, which starts hivemind-core in-process, so one
-container serves hivemind-core (websocket transport) and the admin panel.
-
-```bash
-docker build -t hivemind-admin-panel .
-docker run --rm \
-  -p 5678:5678 -p 8100:8100 \
-  -v hivemind-config:/home/hivemind/.config/hivemind-core \
-  hivemind-admin-panel
-```
-
-Open [http://127.0.0.1:8100](http://127.0.0.1:8100). CI publishes the image to GHCR:
+This page shows how to run the panel as a service. Build the container image from a clone of the repository.
 
 ```bash
-docker pull ghcr.io/jarbashivemind/hivemind-admin-panel:latest
+git clone https://github.com/JarbasHiveMind/hivemind-admin-panel
+cd hivemind-admin-panel
 ```
 
-Exposed ports: `5678` (websocket transport), `5679` (http transport), `8100`
-(admin panel).
+## Docker Compose
 
-## Docker Compose (full stack)
+`docker-compose.yml` runs two services.
 
-The bundled `docker-compose.yml` brings up hivemind-core + admin panel backed by Valkey:
+- `redis`: a Valkey server that stores the clients in the `redis-data` volume.
+- `hivemind`: the panel with hivemind-core. It reads `docker/server.json`, which is mounted read-only.
+
+It publishes the WebSocket port `5678` on all interfaces and the panel on `127.0.0.1:8100` only.
+
+### Edit docker/server.json first
+
+1. The file names the database module `hivemind-redis-database`, which does not exist. Change it to `hivemind-redis-db-plugin` in both places. See [hivemind-admin-panel#140](https://github.com/JarbasHiveMind/hivemind-admin-panel/issues/140).
+2. Set `admin_pass`. The value in the repository is public. The panel does not treat it as a default password, so it shows no warning.
+3. Add `admin_token_secret` with a long random value, for example from `openssl rand -hex 32`. The panel cannot save this key into a read-only file.
+4. In `agent_protocol`, set the `host` of `hivemind-ovos-agent-plugin` to an OVOS messagebus that the container can reach. The stack does not run one.
+
+The panel cannot save changes to `server.json` in this stack. To change the password, the plugins, the persona or the policy, edit the file and restart the container.
+
+### Volume folders
+
+The container runs as the user `hivemind`. The `Dockerfile` does not create the two folders that the named volumes mount. If the process cannot write its log or its state, add this line to `Dockerfile` before the line `USER hivemind`.
+
+```dockerfile
+RUN mkdir -p /home/hivemind/.config/hivemind-core /home/hivemind/.local/share/hivemind-core && chown -R hivemind:hivemind /home/hivemind
+```
+
+### Start
 
 ```bash
 docker compose up --build
 ```
 
-It defines two services:
+Open <http://127.0.0.1:8100>. From another computer, use an SSH tunnel or a reverse proxy.
 
-- **redis**: the client-database backend, a Valkey container (persisted to a named volume).
-- **hivemind**: hivemind-core and the admin panel, configured by `docker/server.json` (which
-  selects the Redis backend and the admin credentials).
-
-Edit `docker/server.json` and change `admin_pass` **before the first `up`**. The
-value in the repository is a placeholder and is public, so it protects nothing.
-The file is mounted read-only, so `POST /api/auth/password` cannot rewrite it —
-in this configuration the password is changed by editing the file and restarting
-the container.
-
-The panel's own default-credentials gate does **not** catch this: it recognises
-the shipped `admin`/`admin` only, and the compose placeholder is a different
-string. Nothing will warn you.
-
-The panel is published on `127.0.0.1:8100` only. Reach it through an SSH tunnel
-or put a TLS proxy in front of it. The websocket transport is published on
-`:5678` on all interfaces, because satellites must reach it.
-
-Volumes:
-
-| Volume | Holds |
-|--------|-------|
-| `redis-data` | the Valkey client database |
-| `hivemind-config` | identity keys + `server.json` |
-| `hivemind-data` | hivemind-core runtime state |
-
-### Back up `redis-data` before you upgrade Valkey
-
-The compose file uses `valkey/valkey:9-alpine`. The upgrade to Valkey 9 is
-one way for the data volume. Valkey 7 and 8 write dump files in RDB version
-11. Valkey 9 writes RDB version 80, and Valkey 7 cannot read that file.
-
-The `redis` service starts with `--save 60 1`. Valkey 9 thus rewrites
-`/data/dump.rdb` in the new format no more than one minute after a change to
-the client database. After that rewrite, Valkey 7 refuses the
-`redis-data` volume, and a rollback loses every client.
-
-Copy the volume before the first `up` with the 9-alpine image.
-
-Compose prefixes the volume with the project name, so the volume is not
-called `redis-data` on disk. Read the real name and keep it in a variable
-rather than typing one: `docker run -v <name>` **creates** a volume that does
-not exist instead of failing, so a name that is close but wrong gives a
-backup of an empty directory and says nothing is wrong.
-
-```bash
-VOL=$(docker volume ls --format '{{.Name}}' | grep -E '(^|_)redis-data$')
-echo "$VOL"      # one line, e.g. hivemind-admin-panel_redis-data
-```
-
-If that prints nothing, the stack has never run and there is no data to back
-up. If it prints more than one line, another compose project on this host has
-a volume with the same suffix; pick the one whose prefix matches the `name:`
-in `docker-compose.yml` and set `VOL` to it by hand.
+Before you change the Valkey image to another major version, back up the `redis-data` volume. A server of an earlier version can be unable to read the dump file of a later one.
 
 ```bash
 docker compose stop redis
-docker run --rm -v "$VOL":/data -v "$PWD":/backup alpine \
+docker run --rm -v hivemind-admin-panel_redis-data:/data -v "$PWD":/backup alpine \
   tar czf /backup/redis-data.tar.gz -C /data .
-tar tzf redis-data.tar.gz | head     # dump.rdb should be in the list
+docker compose start redis
 ```
 
-The last line is the check that the archive holds the database rather than an
-empty directory.
-
-To go back to Valkey 7, put the image back to `valkey/valkey:7-alpine`,
-remove the volume Valkey 9 wrote, and restore the copy into a new volume with
-the same name:
+## Single container
 
 ```bash
-docker compose down
-docker volume rm "$VOL"
-docker volume create "$VOL"
-docker run --rm -v "$VOL":/data -v "$PWD":/backup alpine \
-  tar xzf /backup/redis-data.tar.gz -C /data
-docker compose up -d
+docker build -t hivemind-admin-panel .
 ```
 
-The restore gives the state of the backup. The clients that you added after
-the backup are not in it.
+The image starts `hivemind-admin-panel --host 0.0.0.0 --port 8100`, so it stops with exit code `2` while the credentials are `admin` / `admin`. Mount a `server.json` with your own password at `/home/hivemind/.config/hivemind-core/server.json`. Publish the panel on `127.0.0.1` only, with `-p 127.0.0.1:8100:8100`.
 
-## Behind a reverse proxy (TLS)
+The image exposes `5678` (WebSocket), `5679` (HTTP) and `8100` (panel).
 
-Run the panel on `127.0.0.1` and terminate TLS + add access control at the proxy.
-Example nginx:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name hivemind.example.org;
-    # ssl_certificate / ssl_certificate_key ...
-
-    location / {
-        proxy_pass http://127.0.0.1:8100;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-The panel still enforces its own Basic auth. The proxy can add a second factor.
-
-## systemd (standalone panel)
+## systemd
 
 ```ini
-# /etc/systemd/system/hivemind-admin-panel.service
 [Unit]
 Description=HiveMind Admin Panel
 After=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/hivemind-admin-panel --host 127.0.0.1 --port 8100
-Restart=on-failure
 User=hivemind
+ExecStart=/opt/hivemind/.venv/bin/hivemind-admin-panel --host 127.0.0.1 --port 8100
+Restart=on-failure
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-```bash
-sudo systemctl enable --now hivemind-admin-panel
+This unit runs hivemind-core and the panel together. Change the path to the command of your environment. Add `--no-core` when another service runs hivemind-core.
+
+## Reverse proxy with TLS
+
+Keep the panel on `127.0.0.1` and end TLS at the proxy. The proxy must pass the original `Host` header, with its port, or the panel refuses each change with `403`.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name hivemind.example.org;
+    # ssl_certificate and ssl_certificate_key
+
+    location / {
+        proxy_pass http://127.0.0.1:8100;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
+}
 ```
 
-This single unit runs hivemind-core and the panel together. Add `--no-core` to the
-`ExecStart` line if hivemind-core is managed by a separate service on the host.
-
-
-### What it looks like
-
-Audio streaming is configured in the binary protocol screen:
-
-![Binary Protocol: the audio transport and its STT, TTS and VAD plugins (widescreen)](img/binary.png)
-
-![Binary Protocol: the audio transport and its STT, TTS and VAD plugins (mobile)](img/binary-mobile.png)
-
-and the listeners a deployment exposes are here:
-
-**Widescreen**
-
-![Network: the listeners a deployment exposes (widescreen)](img/network.png)
-
-**Mobile**
-
-![Network: the listeners a deployment exposes (mobile)](img/network-mobile.png)
+`proxy_buffering off` lets the live monitor view receive events as they happen.
 
 ---
-[← Security](security.md) · [Home](index.md) · [OVOS servers →](ovos-servers.md)
+[← Prev](operations.md) · [Home](index.md) · [Next →](api-reference.md)
